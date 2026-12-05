@@ -4,9 +4,9 @@
 
 [← Back to README](../README.md) · [Documentation index](../README.md)
 
-Everything about getting FreeLLMAPI running: the one-liner, Docker Compose, local development, declarative config, production builds, the desktop app, where your data lives, and how to reset a password, read the logs, or uninstall.
+Everything about getting Local LLM Router running: the Docker Compose quick start, local development, declarative config, production builds, the desktop app, where your data lives, and how to reset a password, read the logs, or uninstall.
 
-- [Quick start (one-liner)](#quick-start-one-liner)
+- [Quick start (Docker Compose)](#quick-start-docker-compose)
 - [Docker Compose](#docker-compose)
 - [Local development](#local-development)
 - [Declarative startup config](#declarative-startup-config)
@@ -15,23 +15,27 @@ Everything about getting FreeLLMAPI running: the one-liner, Docker Compose, loca
 - [Credentials and where your data lives](#credentials-and-where-your-data-lives)
 - [FAQ: passwords, logs, uninstall](#faq-passwords-logs-uninstall)
 
-## Quick start (one-liner)
+## Quick start (Docker Compose)
 
-Docker required — sets up `~/freellmapi`, generates an encryption key, pulls the image, and starts the container:
+Docker required — clones the repo, generates an encryption key, and starts the container:
 
 ```bash
-curl -fsSL https://freellmapi.co/install.sh | bash
+git clone https://github.com/byabirhossain/freellmapi.git
+cd freellmapi
+ENCRYPTION_KEY="$(openssl rand -hex 32)"
+printf "ENCRYPTION_KEY=%s\nPORT=3001\n" "$ENCRYPTION_KEY" > .env
+docker compose up -d
 ```
 
-Prefer to read before you pipe to bash? [The script is here](https://freellmapi.co/install.sh). Re-running it is safe: your `.env` (and encryption key) is preserved and the container updates to `:latest`. Override the defaults with `FREELLMAPI_DIR`, `PORT`, or `HOST_BIND` env vars.
+Re-running `docker compose up -d` restarts the container; your `.env` (and encryption key) is preserved. Override the defaults with `FREELLMAPI_DIR`, `PORT`, or `HOST_BIND` env vars.
 
-On Windows, the easiest path is the desktop app from the **[Microsoft Store](https://apps.microsoft.com/detail/9PBN6G8K2B7F)** (signed, so Smart App Control allows it, and updated by the Store), or the unsigned **[`.exe` installer from Releases](https://github.com/tashfeenahmed/freellmapi/releases/latest)** ([below](#desktop-app)); the Docker steps work in WSL or any bash shell.
+On Windows, the easiest path is the desktop app from the **[Microsoft Store](https://apps.microsoft.com/detail/9PBN6G8K2B7F)** (signed, so Smart App Control allows it, and updated by the Store), or the unsigned **[`.exe` installer from Releases](https://github.com/byabirhossain/freellmapi/releases/latest)** ([below](#desktop-app)); the Docker steps work in WSL or any bash shell.
 
 On Android, see the experimental [Termux installation guide](02-android-termux.md). It uses Node's built-in SQLite driver and does not require the Android NDK.
 
 Open http://localhost:3001, add your provider keys on the **Keys** page, reorder the **Fallback Chain** to taste, and grab your unified API key from the **Keys** page header. That unified key is what you point your OpenAI SDK at.
 
-Your install keeps itself updated from the signed catalog feed. The current full catalog is listed at [freellmapi.co/models](https://freellmapi.co/models.html).
+Your install keeps itself updated from the signed catalog feed. The current full catalog is listed in the dashboard's Models page.
 
 ## Docker Compose
 
@@ -41,7 +45,7 @@ Runs the API and dashboard together on port 3001 and persists SQLite in a named 
 
 *On macOS / Linux (Bash):*
 ```bash
-git clone https://github.com/tashfeenahmed/freellmapi.git
+git clone https://github.com/byabirhossain/freellmapi.git
 cd freellmapi
 
 # Generate an encryption key for at-rest key storage
@@ -53,7 +57,7 @@ docker compose up -d
 
 *On Windows (PowerShell):*
 ```powershell
-git clone https://github.com/tashfeenahmed/freellmapi.git
+git clone https://github.com/byabirhossain/freellmapi.git
 cd freellmapi
 
 $Bytes = New-Object Byte[] 32
@@ -90,7 +94,7 @@ docker compose up -d
 
 *On macOS / Linux (Bash):*
 ```bash
-git clone https://github.com/tashfeenahmed/freellmapi.git
+git clone https://github.com/byabirhossain/freellmapi.git
 cd freellmapi
 npm install
 ENCRYPTION_KEY="$(node -e 'console.log(require("crypto").randomBytes(32).toString("hex"))')"
@@ -100,7 +104,7 @@ npm run dev
 
 *On Windows (PowerShell):*
 ```powershell
-git clone https://github.com/tashfeenahmed/freellmapi.git
+git clone https://github.com/byabirhossain/freellmapi.git
 cd freellmapi
 npm install
 $ENCRYPTION_KEY = node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
@@ -257,7 +261,7 @@ after you change the config.
 FreeLLMAPI publishes a single production image that contains the Express server and the built React dashboard:
 
 ```bash
-docker pull ghcr.io/tashfeenahmed/freellmapi:latest   # or pin a release, e.g. :v1.2.3
+docker pull ghcr.io/byabirhossain/freellmapi:latest   # or pin a release, e.g. :v1.2.3
 ```
 
 The image is multi-arch (`linux/amd64` + `linux/arm64`, so it runs on a Raspberry Pi). Published tags: `latest` (the newest release), `main` (the default branch), `v*.*.*` (git release tags), and `sha-<commit>`.
@@ -312,7 +316,7 @@ request stats.
 
 ![FreeLLMAPI desktop app](../../../repo-assets/desktop.png)
 
-**[Get it from the Microsoft Store](https://apps.microsoft.com/detail/9PBN6G8K2B7F)** on Windows, or **[download from Releases](https://github.com/tashfeenahmed/freellmapi/releases/latest)** — the macOS `.dmg`, the Windows `FreeLLMAPI-Setup-<version>.exe` installer and the portable `FreeLLMAPI-<version>-win.zip` are built and attached to every release by the [`desktop-release`](../../../.github/workflows/desktop-release.yml) workflow. If the Store won't install it, use the `.exe` or the `.zip` (unzip and run `FreeLLMAPI.exe`); both are unsigned, so Windows SmartScreen or Defender may warn you. See [Windows security warnings and download verification](04-windows-warnings.md) to verify the SHA-256 hash before you run or restore a download. Or build it from this repo in a few minutes:
+**[Get it from the Microsoft Store](https://apps.microsoft.com/detail/9PBN6G8K2B7F)** on Windows, or **[download from Releases](https://github.com/byabirhossain/freellmapi/releases/latest)** — the macOS `.dmg`, the Windows `FreeLLMAPI-Setup-<version>.exe` installer and the portable `FreeLLMAPI-<version>-win.zip` are built and attached to every release by the [`desktop-release`](../../../.github/workflows/desktop-release.yml) workflow. If the Store won't install it, use the `.exe` or the `.zip` (unzip and run `FreeLLMAPI.exe`); both are unsigned, so Windows SmartScreen or Defender may warn you. See [Windows security warnings and download verification](04-windows-warnings.md) to verify the SHA-256 hash before you run or restore a download. Or build it from this repo in a few minutes:
 
 **Mac downloads:** choose `arm64` for Apple Silicon or `x64` for Intel. Both require macOS 12 Monterey or later and include DMG and ZIP downloads.
 
@@ -374,7 +378,7 @@ A browser tab on the same computer (for example http://127.0.0.1:31415) signs in
 the same way. Only another device reaching the app over LAN access is asked to
 sign in.
 
-**Server installs** (Docker, one-liner, `npm run dev`) do have an email +
+**Server installs** (Docker Compose, `npm run dev`) do have an email +
 password account, and there is no email delivery to send a reset link to. The
 flow is a one-time code printed to the server log:
 
@@ -398,7 +402,7 @@ rather than clicking repeatedly.
 |----------------|--------------------|
 | Docker Compose | `docker compose logs -f freellmapi` |
 | Plain Docker | `docker logs -f <container>` (`docker ps` lists the name) |
-| One-liner install | `cd ~/freellmapi && docker compose logs -f freellmapi` |
+| Docker Compose install | `cd ~/freellmapi && docker compose logs -f freellmapi` |
 | `npm run dev` / `node server/dist/index.js` | the terminal the server is running in |
 | Desktop app | `<data dir>/logs/freeapi.log` — tray icon → right-click → **Open Logs Folder** |
 
@@ -432,8 +436,8 @@ the top.
 
 ```bash
 docker compose down -v            # -v also drops the freellmapi-data volume
-docker image rm ghcr.io/tashfeenahmed/freellmapi:latest
-rm -rf ~/freellmapi               # the one-liner's directory: .env + compose file
+docker image rm ghcr.io/byabirhossain/freellmapi:latest
+rm -rf ~/freellmapi               # the install directory: .env + compose file
 ```
 
 Leave off `-v` if you want to keep the database for a later reinstall.

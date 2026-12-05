@@ -299,7 +299,7 @@ describe('declarative config with two relays serving one model id', () => {
 // and the Premium catalog feed. The admin entry must only ever create the
 // FIRST account — once a user exists it degrades to a warning so a config
 // file can never take over a claimed install. The license entry goes through
-// the same validate-then-store contract as POST /api/premium/key.
+// the same validate-then-store contract as license key activation.
 describe('declarative config admin', () => {
   beforeEach(() => {
     getDb().prepare('DELETE FROM users').run();

@@ -1,6 +1,6 @@
 appId: com.freellmapi.desktop
-productName: FreeLLMAPI
-copyright: Copyright © 2026 Tash Ahmed
+productName: Local LLM Router
+copyright: Copyright © 2026
 directories:
   output: dist-electron
 files:
@@ -17,7 +17,7 @@ files:
 # attaches the files itself. See #703.
 publish:
   provider: github
-  owner: tashfeenahmed
+  owner: byabirhossain
   repo: freellmapi
 asar: true
 # Linux chrome-sandbox must be mode 4755 (setuid) in the .deb; otherwise

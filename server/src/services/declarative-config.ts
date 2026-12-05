@@ -123,8 +123,7 @@ const oidcSchema = z.object({
 const declarativeConfigSchema = z.object({
   admin: adminSchema.optional(),
   oidc: oidcSchema.optional(),
-  // Premium license key (freellmapi.co). Same minimum as the dashboard's
-  // POST /api/premium/key length gate.
+  // License key (minimum 8 characters).
   license: z.string().min(8).optional(),
   keys: z.array(keySchema).optional(),
   customProviders: z.array(customProviderSchema).optional(),
@@ -622,7 +621,7 @@ export function applyDeclarativeConfig(input: unknown, source = 'inline'): Decla
   // License activation needs the license service — network I/O has no place in
   // the synchronous DB apply. It runs detached so a slow or unreachable
   // service never delays boot; a failure logs a warning and leaves settings
-  // untouched, the same contract as the dashboard's POST /api/premium/key.
+  // untouched, the same contract as license key activation.
   if (parsed.data.license) {
     result.license = true;
     void activateConfiguredLicense(parsed.data.license);

@@ -1,13 +1,8 @@
 {
   "name": "freellmapi-desktop",
   "version": "0.16.64",
-  "description": "FreeLLMAPI desktop app: local OpenAI-compatible LLM router",
-  "author": {
-    "name": "Tash Ahmed",
-    "email": "tashfene@gmail.com",
-    "url": "https://github.com/tashfeenahmed"
-  },
-  "homepage": "https://freellmapi.co/",
+  "description": "Local LLM Router desktop app: local OpenAI-compatible LLM router",
+  "homepage": "https://github.com/byabirhossain/freellmapi",
   "private": true,
   "type": "module",
   "main": "build/main.mjs",
