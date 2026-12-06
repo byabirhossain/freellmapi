@@ -1,4 +1,5 @@
 import { getDb } from '../db/index.js';
+import { sendTelegramAlert } from './telegram-alerts.js';
 
 /**
  * Global degraded-mode state machine (#904).
@@ -124,6 +125,10 @@ export function updateDegradationState(now = Date.now()): DegradationStatus {
       if (now - state.belowSince >= DEGRADED_ENTRY_GRACE_MS) {
         state.state = 'degraded';
         state.degradedAt = now;
+        void sendTelegramAlert(
+          `[degradation] Entering degraded mode: ${snapshot.healthyProviders}/${snapshot.totalProviders} providers healthy.`,
+          `telegram_alerts_fired:degradation:enter:${state.degradedAt}`,
+        );
         console.warn(
           `[Degradation] Entering degraded mode: ${snapshot.healthyProviders}/${snapshot.totalProviders} providers healthy ` +
           `(${(snapshot.ratio * 100).toFixed(0)}% < ${(DEGRADED_HEALTHY_RATIO * 100).toFixed(0)}%)`,
@@ -136,6 +141,11 @@ export function updateDegradationState(now = Date.now()): DegradationStatus {
       state.recoveredSince ??= now;
       if (now - state.recoveredSince >= DEGRADED_EXIT_GRACE_MS) {
         state.state = 'normal';
+        const enteredAt = state.degradedAt ?? now;
+        void sendTelegramAlert(
+          `[degradation] Exiting degraded mode: ${snapshot.healthyProviders}/${snapshot.totalProviders} providers healthy.`,
+          `telegram_alerts_fired:degradation:exit:${enteredAt}`,
+        );
         state.degradedAt = null;
         console.log(
           `[Degradation] Exiting degraded mode: ${snapshot.healthyProviders}/${snapshot.totalProviders} providers healthy ` +

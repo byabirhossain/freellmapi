@@ -29,6 +29,7 @@
 import { getDb, getSetting, setSetting } from '../db/index.js';
 import { providerLog } from '../lib/server-logs.js';
 import { getMonthlyBudgetCaps, getMonthlyUsage, nextMonthResetAt } from './key-budget.js';
+import { sendTelegramAlert } from './telegram-alerts.js';
 
 /** Fraction-of-cap points that produce an alert. 1.0 is the hard block; the
  *  whole point is that 0.8 fires while there is still room to act. */
@@ -121,6 +122,11 @@ export function noteBudgetAlerts(keyId: number, now = Date.now()): void {
       );
     }
     setSetting(skey, JSON.stringify([...fired, ...fresh.map(c => `${c.kind}:${c.threshold}`)]));
+        const crossedSummary = fresh.map(c => `${c.kind} ${Math.round(c.threshold * 100)}% (${c.used}/${c.cap})`).join(', ');
+    void sendTelegramAlert(
+      `[budget] key ${keyId} '${label}' (${row?.platform ?? 'unknown'}) crossed ${crossedSummary} of its monthly cap.`,
+      `telegram_alerts_fired:budget:${keyId}:${month}`,
+    );
     dispatchBudgetWebhook(keyId, label, row?.platform ?? null, fresh, now);
   } catch {
     // Alerting is observational; a failure here must never fail a request.

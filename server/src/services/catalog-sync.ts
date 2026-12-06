@@ -18,6 +18,7 @@ import {
   isCatalogModelTombstoned,
   reinstateUpstreamRetiredCatalogModel,
 } from './model-state.js';
+import { sendTelegramAlert, formatDhakaTime } from './telegram-alerts.js';
 import { ensureAllModelsInProfiles } from './profile-models.js';
 import { applyKeylessDefaults } from './keyless-defaults.js';
 import { resolveCatalogCapabilities } from '../lib/model-capabilities.js';
@@ -1405,6 +1406,13 @@ export function startCatalogSync(scheduler: Scheduler): void {
     if (result.ok) {
       failures = 0;
       return;
+    }
+    if (failures > 0) {
+      const lastError = getSyncState().lastError ?? 'unknown error';
+      void sendTelegramAlert(
+        `[catalog] Catalog sync failed (${failures + 1} consecutive failures): ${lastError} (${formatDhakaTime()}).`,
+        `telegram_alerts_fired:catalog_sync:${new Date().toISOString().slice(0, 10)}`,
+      );
     }
     if (failures < FAILED_SYNC_RETRY_MS.length && cancelInterval) {
       const delay = FAILED_SYNC_RETRY_MS[failures++];

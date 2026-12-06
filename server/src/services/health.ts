@@ -12,6 +12,7 @@ import { sanitizeProviderErrorMessage } from '../lib/error-redaction.js';
 import { providerLog } from '../lib/server-logs.js';
 import { triggerBuiltinModelDiscovery } from './builtin-model-discovery.js';
 import { probeCustomDecisionEndpoint } from './decision.js';
+import { sendTelegramAlert } from './telegram-alerts.js';
 
 const DEFAULT_CHECK_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes
 // Floor of 60s: a misconfigured tiny interval turns the health pass into a
@@ -191,6 +192,10 @@ function recordInvalidFailure(keyId: number, platform?: string): void {
       'warn',
       `[Health] Auto-disabled key ${keyId} after ${count} consecutive failures`,
       { provider: platform, event: 'key_auto_disabled' },
+    );
+    void sendTelegramAlert(
+      `[health] Auto-disabled key ${keyId} (${platform ?? 'unknown'}) after ${count} consecutive failures.`,
+      `telegram_alerts_fired:key_disabled:${keyId}:${new Date().toISOString().slice(0, 10)}`,
     );
   }
 }
