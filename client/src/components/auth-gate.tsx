@@ -14,31 +14,10 @@ import { toast } from '@/lib/toast'
 // Matches the server rule (routes/auth.ts zod schema).
 const PASSWORD_MIN = 8
 
-// Inside the desktop shell the dashboard runs as a hidden machine account with
-// a random password nobody knows (desktop/src/server-host.ts). There are no
-// credentials to type, so the gate never shows a login form there: when the
-// seeded session is gone (expired after a month of uptime, or cleared by a
-// 401) it asks the shell for a fresh one through the preload bridge.
-type DesktopWindow = Window & {
-  __FREEAPI_DESKTOP__?: boolean
-  __FREEAPI_SESSION__?: () => Promise<string>
-}
-function desktopSessionBridge(): (() => Promise<string>) | null {
-  if (typeof window === 'undefined') return null
-  const w = window as DesktopWindow
-  return w.__FREEAPI_DESKTOP__ === true && typeof w.__FREEAPI_SESSION__ === 'function'
-    ? w.__FREEAPI_SESSION__
-    : null
-}
-
-// The same dashboard opened in a normal browser tab on a desktop install has no
-// preload bridge, so the server mints the session instead (#1399). It only
-// does so for a request from this computer, and says so through `desktop` on
-// /api/auth/status; web and Docker installs never set it and keep their login.
-async function browserDesktopSession(): Promise<string> {
-  const res = await apiFetch<{ token: string }>('/api/auth/desktop-session', { method: 'POST' })
-  return res.token
-}
+// The dashboard never signs itself in: on every install, including the
+// desktop app, the operator signs in with the local email and password (or
+// creates the first account through the setup form). There is no hidden
+// machine account and no session minted without a password.
 
 export interface PublicOidcStatus {
   enabled: boolean
@@ -52,8 +31,7 @@ export interface AuthStatus {
   needsSetup: boolean
   authenticated: boolean
   email: string | null
-  desktop?: boolean
-  authSource?: 'password' | 'oidc' | 'desktop'
+  authSource?: 'password' | 'oidc'
   hasLocalPassword?: boolean
   reauthenticatedUntilMs?: number | null
   oidc?: PublicOidcStatus
@@ -136,7 +114,7 @@ function AuthForm({
   // Inline field feedback; the server stays authoritative. Only the setup form
   // enforces the password minimum client-side (an existing password of any
   // length must still be able to log in). The same goes for the email shape:
-  // the desktop app's hidden account is `desktop@localhost` (no TLD), which
+  // older desktop installs created their account as `desktop@localhost` (no TLD), which
   // the login route accepts on purpose (server/src/routes/auth.ts), so a
   // browser tab must be able to submit it after a password reset (#1250).
   const emailError = !email.trim()
@@ -600,32 +578,6 @@ export function AuthGate({ children }: { children: ReactNode }) {
     return () => window.removeEventListener(UNAUTHORIZED_EVENT, handler)
   }, [refetch])
 
-  // Desktop self-repair: one attempt at a time, and none after the shell has
-  // handed back a session the server still rejects — a broken install shows a
-  // message instead of looping.
-  const desktopSession = desktopSessionBridge() ?? (data?.desktop ? browserDesktopSession : null)
-  const desktopNeedsSession = !!desktopSession && !!data && (data.needsSetup || !data.authenticated)
-  const repairing = useRef(false)
-  const [repairFailed, setRepairFailed] = useState(false)
-  useEffect(() => {
-    if (!desktopNeedsSession || !desktopSession || repairing.current || repairFailed) return
-    repairing.current = true
-    ;(async () => {
-      try {
-        const token = await desktopSession()
-        if (!token) throw new Error('empty session token')
-        setToken(token)
-        queryClient.invalidateQueries()
-        const next = await refetch()
-        if (!next.data?.authenticated) setRepairFailed(true)
-      } catch (err) {
-        console.error('[auth-gate] desktop session repair failed', err)
-        setRepairFailed(true)
-      } finally {
-        repairing.current = false
-      }
-    })()
-  }, [desktopNeedsSession, desktopSession, repairFailed, queryClient, refetch])
 
   function onAuthed() {
     // New session: drop any cached (unauthenticated) data and re-check status.
@@ -653,18 +605,6 @@ export function AuthGate({ children }: { children: ReactNode }) {
     )
   }
 
-  if (desktopNeedsSession) {
-    if (repairFailed) {
-      return (
-        <Centered>
-          <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2.5 text-xs text-destructive">
-            {t('auth.desktopSessionFailed')}
-          </div>
-        </Centered>
-      )
-    }
-    return <Centered><p className="flex items-center justify-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-3.5 animate-spin" aria-hidden />{t('auth.loading')}</p></Centered>
-  }
   if (data.needsSetup) return <AuthForm mode="setup" onAuthed={onAuthed} oidc={data.oidc} initialOidcError={oidcError} />
   if (!data.authenticated) return <AuthForm mode="login" onAuthed={onAuthed} oidc={data.oidc} initialOidcError={oidcError} />
 

@@ -4,7 +4,7 @@ import { authRouter } from '../../routes/auth.js';
 import { initDb, getDb } from '../../db/index.js';
 import { createUser } from '../../services/auth.js';
 
-// The desktop app seeds its hidden account as `desktop@localhost`
+// Older desktop installs created their account as `desktop@localhost`
 // (desktop/src/server-host.ts). That address has no TLD, so while /login shared
 // the signup schema's z.email() every sign-in on a desktop install was rejected
 // with "A valid email is required" before the password was ever checked — which

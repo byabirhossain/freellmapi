@@ -1,34 +1,15 @@
-// Built to build/preload.cjs (CommonJS — the reliable preload format).
-// Runs in the renderer before any page script: seeds the dashboard session
-// token into localStorage so AuthGate's very first /api/auth/status call is
-// authenticated. The token arrives via additionalArguments (process.argv),
-// which avoids templating strings into executeJavaScript.
+// Built to build/preload.cjs (CommonJS, the reliable preload format).
+// Runs in the renderer before any page script. It exposes the narrow
+// desktop bridges the dashboard needs (__FREEAPI_DESKTOP__ and
+// __FREEAPI_PLATFORM__, plus the login-item and agent-setup bridges
+// below) and never touches a session: the dashboard signs in with
+// the local email + password.
 import { contextBridge, ipcRenderer } from 'electron';
-
-const TOKEN_KEY = 'freellmapi_dashboard_token';
-const arg = process.argv.find((a) => a.startsWith('--freeapi-token='));
-if (arg) {
-  try {
-    window.localStorage.setItem(TOKEN_KEY, arg.slice('--freeapi-token='.length));
-  } catch {
-    // localStorage unavailable — the dashboard will show its login screen.
-  }
-}
 
 // Lets the client adapt its chrome (drag region, traffic-light padding,
 // no Sign out) when running inside the desktop shell.
 contextBridge.exposeInMainWorld('__FREEAPI_DESKTOP__', true);
 contextBridge.exposeInMainWorld('__FREEAPI_PLATFORM__', process.platform);
-
-// The dashboard window signs in as the hidden machine account, whose password
-// is random and never shown, so it must never land on the login form. When the
-// seeded session is gone (expired after 30 days of uptime, or cleared by a 401)
-// AuthGate asks the main process for a fresh one instead. Exposed as a bare
-// function rather than a broader bridge: the renderer loads http://127.0.0.1,
-// and every extra capability handed to that world is one an XSS could use —
-// this one only ever hands back a session for the account the window already
-// runs as.
-contextBridge.exposeInMainWorld('__FREEAPI_SESSION__', () => ipcRenderer.invoke('freeapi:session-token'));
 
 // "Start on system startup" for the dashboard's Settings dialog. Mirrors the
 // popover's login-item toggle, but as a narrow get/set pair the dashboard can
@@ -49,8 +30,8 @@ if (process.platform === 'darwin' || process.platform === 'win32') {
 }
 
 // The running build's version, so the dashboard can show which one it is and
-// offer a check against the published releases (#703). Arrives the same way the
-// token does; absent in a browser, where the dashboard simply omits the row
+// offer a check against the published releases (#703). Arrives via
+// additionalArguments; absent in a browser, where the dashboard simply omits the row
 // rather than guessing from the server's own (unrelated) package version.
 const versionArg = process.argv.find((a) => a.startsWith('--freeapi-version='));
 contextBridge.exposeInMainWorld(
@@ -58,7 +39,7 @@ contextBridge.exposeInMainWorld(
   versionArg ? versionArg.slice('--freeapi-version='.length) : null,
 );
 
-// The in-app updater (the Settings update dialog and the update reminder). Like the session bridge above, deliberately
+// The in-app updater (the Settings update dialog and the update reminder). Deliberately
 // narrow: it can only check for, download and install the release published at
 // tashfeenahmed/freellmapi — the feed URL and signature checks live in the main
 // process and nothing here can point them anywhere else.

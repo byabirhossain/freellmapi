@@ -13,7 +13,7 @@ import {
   resetUserPassword,
   accountEmail,
   normalizeEmail,
-  desktopSessionToken,
+  firstUser,
   recordReauthFailure,
   clearReauthFailures,
   hashSessionToken,
@@ -47,7 +47,7 @@ const signupSchema = z.object({
 });
 
 // Logging in is a lookup, not a registration, so the address is matched rather
-// than validated. The desktop app seeds its hidden account as
+// than validated. Older desktop installs created their account as
 // `desktop@localhost` (server-host.ts), which has no TLD and so could never
 // satisfy z.email() — every login attempt on a desktop install failed with
 // "A valid email is required" before the password was even checked, including
@@ -130,12 +130,11 @@ function bearer(req: Request): string | undefined {
 const isLoopbackRemote = (req: Request): boolean => isLoopbackRequest(req);
 
 // ── Desktop sign-in (#1399) ───────────────────────────────────────────────
-// The desktop app's account is a hidden machine user with a random password
-// nobody knows. Its own window gets sessions over IPC, but the same dashboard
-// opened in a normal browser tab (the tray's "Open in browser", a bookmark,
-// http://127.0.0.1:31415) used to land on a Sign In form nobody could pass.
-// On a desktop install, a request from this machine gets the session the
-// window would have got, so the form never shows.
+// The dashboard always asks for the local email + password — including on a
+// desktop install, in the app window and in a normal browser tab. This guard
+// only decides whether POST /api/auth/desktop-session may run at all: the
+// endpoint mints a fresh session for a caller who already proved who they
+// are (a password session, or the one-time setup code), and nothing else.
 //
 // Guards, all required:
 //  - FREEAPI_DESKTOP=1: only the desktop embedder sets it; web/Docker installs
@@ -211,8 +210,6 @@ function formatOidcCookie(value: string, secure: boolean, maxAgeSec: number): st
 }
 
 // Has the dashboard been set up yet, and is this caller authenticated?
-// `desktop` tells the dashboard it can fetch a session instead of showing the
-// sign-in form.
 authRouter.get('/status', (req: Request, res: Response) => {
   const session = validateSession(bearer(req));
   const oidc = getPublicOidcStatus();
@@ -220,7 +217,6 @@ authRouter.get('/status', (req: Request, res: Response) => {
     needsSetup: userCount() === 0,
     authenticated: !!session,
     email: session?.email ?? null,
-    desktop: desktopSignInAllowed(req),
     ...(session ? {
       authSource: session.authSource,
       hasLocalPassword: session.hasLocalPassword,
@@ -332,12 +328,31 @@ authRouter.post('/oidc/exchange', (req: Request, res: Response) => {
   res.json({ token: grant.token, email: grant.email });
 });
 
+// Mint a fresh session for a caller who already proved who they are: either
+// a valid session from a password sign-in, or the one-time setup code (which
+// is only live before the first account exists). Anything else gets 401 —
+// there is no auto-provisioned desktop session any more.
 authRouter.post('/desktop-session', (req: Request, res: Response) => {
   if (!desktopSignInAllowed(req)) {
     res.status(403).json({ error: { message: 'Desktop sign-in is only available on this computer.', type: 'desktop_signin_forbidden' } });
     return;
   }
-  res.json({ token: desktopSessionToken() });
+  const session = validateSession(bearer(req));
+  if (session?.authSource === 'password') {
+    res.json({ token: createSession(session.userId, 'password') });
+    return;
+  }
+
+  const body = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
+  if (typeof body.setupCode === 'string' && setupCodeMatches(body.setupCode)) {
+    const first = firstUser();
+    if (first) {
+      res.json({ token: createSession(first.id, 'password') });
+      return;
+    }
+  }
+
+  res.status(401).json({ error: { message: 'A password session or the one-time setup code is required.', type: 'desktop_session_unauthorized' } });
 });
 
 // First-run account creation. Only allowed while there are zero users, so it

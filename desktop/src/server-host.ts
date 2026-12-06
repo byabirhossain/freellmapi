@@ -27,7 +27,6 @@ import { loadCacheFromDb } from '../../server/src/services/cache.js';
 import { startWakeDetect } from '../../server/src/lib/wake-detect.js';
 import { installProcessSafetyNet } from '../../server/src/lib/process-safety-net.js';
 import { installLogRedaction } from '../../server/src/lib/log-redaction.js';
-import { desktopSessionToken } from '../../server/src/services/auth.js';
 import { NodeScheduler } from '../../server/src/lib/scheduler.js';
 
 export { getDb, getUnifiedApiKey, isAutoUpdateCheckEnabled };
@@ -131,7 +130,7 @@ export function trustSystemCertificates(
 // inherits no shell environment:
 //   restoreDbBackupIfNeeded / startDbBackupPump   (FREEAPI_DB_BACKUP_* only)
 //   applyDeclarativeConfigFromEnv, warnOnEnvDrift, warnOnRoutingOverrideDrift
-//   generateSetupCode                             (desktop mints its own user)
+//   generateSetupCode                             (loopback /setup never needs the code)
 export async function startServer(opts: StartOptions): Promise<ServerHandle> {
   // After main.ts's installFileLogger (which already wrapped console.*), so
   // the redaction wrapper sits outermost and the tray-revealed log file gets
@@ -218,11 +217,6 @@ export async function startServer(opts: StartOptions): Promise<ServerHandle> {
   return { server, port };
 }
 
-// The dashboard window authenticates as a hidden machine user. The password
-// is random and never shown — sessions are minted directly against the DB.
-export function ensureSessionToken(): string {
-  return desktopSessionToken();
-}
 
 async function listenWithScan(
   app: ReturnType<typeof createApp>,

@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 //
-// The desktop shell signs the dashboard in as a hidden machine account whose
-// password is random and never shown (desktop/src/server-host.ts). If that
-// session is ever rejected — expired after a month of uptime, cleared by a
-// 401 — the gate must ask the shell for a fresh one, never show a login form
-// nobody can fill in. This mounts the real AuthGate against a stubbed
-// /api/auth/status and checks exactly that.
+// The desktop shell no longer signs the dashboard in: there is no hidden
+// machine account and no session minted without a password. The gate always
+// shows the login form (or the setup form on first run) until the operator
+// signs in with the local email + password. This mounts the real AuthGate
+// against a stubbed /api/auth/status and checks exactly that: a rejected
+// session in the shell shows the form, and a valid stored password session
+// still signs in.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -15,10 +16,9 @@ import { AuthGate } from './auth-gate'
 
 type DesktopWindow = Window & {
   __FREEAPI_DESKTOP__?: boolean
-  __FREEAPI_SESSION__?: () => Promise<string>
 }
 
-const FRESH = 'fresh-session-token'
+const VALID = 'valid-password-session'
 const TOKEN_KEY = 'freellmapi_dashboard_token'
 
 let root: Root
@@ -66,7 +66,7 @@ beforeEach(() => {
     const auth = new Headers(init?.headers).get('Authorization') ?? ''
     statusCalls.push(auth)
     const ok = accepted.has(auth.replace(/^Bearer /, ''))
-    return json({ needsSetup: false, authenticated: ok, email: ok ? 'desktop@localhost' : null })
+    return json({ needsSetup: false, authenticated: ok, email: ok ? 'abir@example.com' : null })
   }))
 })
 
@@ -77,59 +77,48 @@ afterEach(() => {
   vi.unstubAllGlobals()
   const w = window as DesktopWindow
   delete w.__FREEAPI_DESKTOP__
-  delete w.__FREEAPI_SESSION__
 })
 
 const passwordField = () => container.querySelector('input[type="password"]')
 
 describe('AuthGate inside the desktop shell', () => {
-  it('replaces a rejected session through the shell and never shows the login form', async () => {
+  it('shows the login form in the desktop shell instead of replacing a rejected session', async () => {
     const w = window as DesktopWindow
     w.__FREEAPI_DESKTOP__ = true
-    const bridge = vi.fn(async () => {
-      accepted.add(FRESH)
-      return FRESH
-    })
-    w.__FREEAPI_SESSION__ = bridge
 
     mount()
     await flush()
 
-    expect(bridge).toHaveBeenCalledTimes(1)
-    expect(localStorage.getItem(TOKEN_KEY)).toBe(FRESH)
-    expect(statusCalls.at(-1)).toBe(`Bearer ${FRESH}`)
+    expect(passwordField()).not.toBeNull()
+    expect(container.querySelector('[data-testid="app"]')).toBeNull()
+    expect(localStorage.getItem(TOKEN_KEY)).toBe('stale-token')
+    expect(container.textContent).not.toContain('Quit FreeLLMAPI and open it again')
+  })
+
+  it('still signs in with a valid stored password session in the desktop shell', async () => {
+    const w = window as DesktopWindow
+    w.__FREEAPI_DESKTOP__ = true
+    accepted.add(VALID)
+    localStorage.setItem(TOKEN_KEY, VALID)
+
+    mount()
+    await flush()
+
     expect(container.querySelector('[data-testid="app"]')?.textContent).toBe('dashboard')
     expect(passwordField()).toBeNull()
   })
 
-  it('shows the recovery message, not a password prompt, when the fresh session is rejected too', async () => {
+  it('shows the login form when there is no stored session in the desktop shell', async () => {
     const w = window as DesktopWindow
     w.__FREEAPI_DESKTOP__ = true
-    const bridge = vi.fn(async () => 'still-rejected')
-    w.__FREEAPI_SESSION__ = bridge
+    localStorage.removeItem(TOKEN_KEY)
 
     mount()
     await flush()
 
-    expect(bridge).toHaveBeenCalledTimes(1)
-    expect(passwordField()).toBeNull()
+    expect(passwordField()).not.toBeNull()
     expect(container.querySelector('[data-testid="app"]')).toBeNull()
-    expect(container.textContent).toContain('Quit FreeLLMAPI and open it again')
-  })
-
-  // The recovery message is the whole screen: a screen reader that has already
-  // announced "loading" must be told the wait ended in a failure.
-  it('announces the recovery message as an alert', async () => {
-    const w = window as DesktopWindow
-    w.__FREEAPI_DESKTOP__ = true
-    w.__FREEAPI_SESSION__ = vi.fn(async () => 'still-rejected')
-
-    mount()
-    await flush()
-
-    const alert = container.querySelector('[role="alert"]')
-    expect(alert).not.toBeNull()
-    expect(alert?.textContent?.trim()).not.toBe('')
+    expect(container.querySelector('[role="alert"]')).toBeNull()
   })
 })
 

@@ -32,13 +32,24 @@ process.env.CATALOG_SYNC_DISABLED = '1';
 try {
   fs.mkdirSync(bin);
   fs.mkdirSync(dot);
-  const { startServer, ensureSessionToken, getUnifiedApiKey, getDb } = await import('../build/server.mjs');
+  const { startServer, getUnifiedApiKey, getDb } = await import('../build/server.mjs');
   const { server } = await startServer({ host: '127.0.0.1', preferredPort: 0,
     dbPath: path.join(home, 'gateway.db'), clientDist: path.resolve(desktop, '../client/dist') });
   db = getDb();
   const { port } = server.address();
   const origin = 'http://127.0.0.1:' + port;
   const key = getUnifiedApiKey();
+// The dashboard no longer signs in on its own: create the first account
+// through /setup (loopback, so no setup code is needed) and hand the
+// credentials to the Electron harness, which signs in through the login form.
+const email = 'smoke@example.com';
+const password = 'smoke-test-password';
+const setup = await fetch(origin + '/api/auth/setup', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ email, password }),
+});
+assert.equal(setup.status, 201, 'setup should create the first account');
   // A launched fixture must actually authenticate to the running gateway.
   const probe = path.join(home, 'probe.cjs');
   fs.writeFileSync(probe, `(async () => { const r = await fetch(${JSON.stringify(origin + '/v1/models')},
@@ -55,7 +66,7 @@ try {
   await build({ entryPoints: [path.join(desktop, 'scripts/agent-setup-smoke.ts')], outfile: harness,
     bundle: true, platform: 'node', format: 'esm', mainFields: ['module', 'main'], banner: { js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" }, external: ['electron'] });
   const child = spawn(electron, [harness], { stdio: 'inherit',
-    env: { ...env, AGENT_TEST_PORT: String(port), AGENT_TEST_PRELOAD: path.join(desktop, 'build/preload.cjs'), AGENT_TEST_TOKEN: ensureSessionToken(), AGENT_TEST_KEY: key } });
+    env: { ...env, AGENT_TEST_PORT: String(port), AGENT_TEST_PRELOAD: path.join(desktop, 'build/preload.cjs'), AGENT_TEST_EMAIL: email, AGENT_TEST_PASSWORD: password, AGENT_TEST_KEY: key } });
   const timer = setTimeout(() => child.kill(), 150_000);
   try {
     const code = await new Promise((resolve, reject) => { child.once('error', reject); child.once('exit', resolve); });

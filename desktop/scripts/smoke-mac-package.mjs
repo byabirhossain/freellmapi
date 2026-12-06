@@ -44,8 +44,21 @@ try {
   db.exec('CREATE TABLE package_smoke (value TEXT NOT NULL)');
   db.prepare('INSERT INTO package_smoke VALUES (?)').run(expectedArch);
   assert.equal(db.prepare('SELECT value FROM package_smoke').get().value, expectedArch);
-  assert.ok(backend.ensureSessionToken());
   const baseUrl = `http://127.0.0.1:${server.address().port}`;
+// The packaged backend no longer mints a session on its own: create the
+// first account through /setup and confirm it can sign in.
+const setup = await fetch(baseUrl + '/api/auth/setup', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ email: 'package-smoke@example.com', password: 'package-smoke-password' }),
+});
+assert.equal(setup.status, 201);
+const { token } = await setup.json();
+const status = await fetch(baseUrl + '/api/auth/status', {
+  headers: { Authorization: `Bearer ${token}` },
+});
+assert.equal(status.status, 200);
+assert.equal((await status.json()).authenticated, true);
   const dashboard = await fetch(baseUrl, { signal: AbortSignal.timeout(10_000) });
   assert.equal(dashboard.status, 200);
   assert.match(await dashboard.text(), /<html/i);
@@ -55,7 +68,7 @@ try {
   });
   assert.equal(models.status, 200);
   assert.ok(Array.isArray((await models.json()).data));
-  console.log(`Packaged ${expectedArch} backend passed: SQLite, session, dashboard and /v1/models`);
+  console.log(`Packaged ${expectedArch} backend passed: SQLite, setup, dashboard and /v1/models`);
   exitCode = 0;
 } catch (error) {
   console.error(error);

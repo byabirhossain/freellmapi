@@ -9,7 +9,7 @@ import { hashPassword, verifyPassword } from '../lib/password.js';
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 export const OIDC_REAUTH_WINDOW_MS = 5 * 60 * 1000; // 5 minutes
 
-export type AuthSource = 'password' | 'oidc' | 'desktop';
+export type AuthSource = 'password' | 'oidc';
 
 export interface SessionUser {
   userId: number;
@@ -112,16 +112,16 @@ export function verifyCredentials(email: string, password: string): SessionUser 
   };
 }
 
-/** Desktop app only: a session for the install's account, creating the hidden
- *  machine account (`desktop@localhost`, random password nobody knows) on first
- *  run. The desktop window gets this over IPC; a browser tab on the same
- *  machine gets it from POST /api/auth/desktop-session (routes/auth.ts). */
-export function desktopSessionToken(): string {
-  if (userCount() === 0) {
-    createUser('desktop@localhost', crypto.randomBytes(24).toString('hex'));
-  }
-  const first = getDb().prepare('SELECT id FROM users ORDER BY id ASC LIMIT 1').get() as { id: number };
-  return createSession(first.id, 'desktop');
+/**
+ * The first (oldest) account, or null when no account exists yet. Used by the
+ * gated POST /api/auth/desktop-session endpoint: a caller who proves local
+ * operator identity with the one-time setup code signs in as this account.
+ */
+export function firstUser(): { id: number; email: string } | null {
+  const row = getDb()
+    .prepare('SELECT id, email FROM users ORDER BY id ASC LIMIT 1')
+    .get() as { id: number; email: string } | undefined;
+  return row ? { id: row.id, email: row.email } : null;
 }
 
 /** Mint a session and return the raw token (only the hash is persisted). */
@@ -164,7 +164,15 @@ export function validateSession(token: string | undefined | null): SessionUser |
     db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(sha256(token));
     return null;
   }
-  const authSource: AuthSource = row.auth_source === 'oidc' || row.auth_source === 'desktop'
+  // Sessions minted without a password ('desktop' source) are no longer
+// honoured: the desktop app used to auto-provision one. Drop the row so a
+// stale token from before this change signs the operator out.
+if (row.auth_source !== 'password' && row.auth_source !== 'oidc') {
+  db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(sha256(token));
+  return null;
+}
+
+const authSource: AuthSource = row.auth_source === 'oidc'
     ? row.auth_source
     : 'password';
   return {

@@ -3,13 +3,15 @@ import http from 'node:http';
 import express, { type Express } from 'express';
 import { authRouter } from '../../routes/auth.js';
 import { initDb, getDb } from '../../db/index.js';
-import { validateSession, userCount } from '../../services/auth.js';
+import { validateSession, userCount, createUser, createSession } from '../../services/auth.js';
+import { generateSetupCode, clearSetupCode } from '../../lib/setup-code.js';
 
-// #1399: the desktop app's dashboard opened in a normal browser tab must sign
-// in without a form. POST /api/auth/desktop-session mints the install's session,
-// but only for the desktop embedder, over loopback, with a localhost Host
-// header, and never for another site's page. The real connection here is
-// always loopback, so a middleware overrides req.socket for the remote cases.
+// POST /api/auth/desktop-session mints a fresh session, but only for a caller
+// who already proved who they are: a valid password session, or the one-time
+// setup code. It never creates an account and never signs anyone in without
+// a password. The desktop-only guards still apply (loopback, localhost Host
+// header, same-site), so the real connection here is always loopback and a
+// middleware overrides req.socket for the remote cases.
 
 function app(remoteAddr = '127.0.0.1'): Express {
   const a = express();
@@ -24,7 +26,7 @@ function app(remoteAddr = '127.0.0.1'): Express {
 
 // node:http rather than fetch: the Host header is the thing under test, and
 // fetch does not let a caller set it.
-async function call(a: Express, method: 'GET' | 'POST', path: string, headers: Record<string, string> = {}) {
+async function call(a: Express, method: 'GET' | 'POST', path: string, headers: Record<string, string> = {}, body?: unknown) {
   const server = a.listen(0, '127.0.0.1');
   if (!server.listening) await new Promise<void>(resolve => server.once('listening', () => resolve()));
   const { port } = server.address() as { port: number };
@@ -36,7 +38,12 @@ async function call(a: Express, method: 'GET' | 'POST', path: string, headers: R
         res.on('end', () => resolve({ status: res.statusCode ?? 0, body: data ? JSON.parse(data) : null }));
       });
       req.on('error', reject);
+      if (body !== undefined) {
+      req.setHeader('Content-Type', 'application/json');
+      req.end(JSON.stringify(body));
+    } else {
       req.end();
+    }
     });
   } finally {
     server.close();
@@ -52,6 +59,7 @@ describe('POST /api/auth/desktop-session (#1399)', () => {
   beforeEach(() => {
     getDb().prepare('DELETE FROM sessions').run();
     getDb().prepare('DELETE FROM users').run();
+    clearSetupCode();
     process.env.FREEAPI_DESKTOP = '1';
   });
 
@@ -59,33 +67,77 @@ describe('POST /api/auth/desktop-session (#1399)', () => {
     delete process.env.FREEAPI_DESKTOP;
   });
 
-  it('mints a working session for a local browser tab and creates the hidden account on first run', async () => {
+  it('refuses a local browser tab without a password session or setup code', async () => {
     expect(userCount()).toBe(0);
     const status = await call(app(), 'GET', '/api/auth/status');
-    expect(status.body).toMatchObject({ authenticated: false, desktop: true });
+    expect(status.body).toMatchObject({ authenticated: false });
+    expect(status.body).not.toHaveProperty('desktop');
 
     const res = await call(app(), 'POST', '/api/auth/desktop-session', { 'sec-fetch-site': 'same-origin', origin: 'http://127.0.0.1:31415' });
-    expect(res.status).toBe(200);
-    expect(validateSession(res.body.token)?.email).toBe('desktop@localhost');
-    expect(userCount()).toBe(1);
+    expect(res.status).toBe(401);
+    expect(userCount()).toBe(0);
   });
 
-  it('accepts localhost and [::1] host names', async () => {
-    for (const host of ['localhost:31415', '[::1]:31415']) {
-      const res = await call(app(), 'POST', '/api/auth/desktop-session', { host });
+  it('accepts localhost and [::1] host names for a password session', async () => {
+    const user = createUser('abir@example.com', 'correct horse battery staple');
+  const token = createSession(user.userId, 'password');
+  for (const host of ['localhost:31415', '[::1]:31415']) {
+      const res = await call(app(), 'POST', '/api/auth/desktop-session', { host, authorization: `Bearer ${token}` });
       expect(res.status, host).toBe(200);
+      expect(validateSession(res.body.token)?.email, host).toBe('abir@example.com');
     }
+  });
+
+  it('mints a fresh session for a caller with a valid password session', async () => {
+    const user = createUser('abir@example.com', 'correct horse battery staple');
+    const token = createSession(user.userId, 'password');
+    const res = await call(app(), 'POST', '/api/auth/desktop-session', { authorization: `Bearer ${token}` });
+    expect(res.status).toBe(200);
+    expect(typeof res.body.token).toBe('string');
+    expect(res.body.token).not.toBe(token);
+    const session = validateSession(res.body.token);
+    expect(session?.email).toBe('abir@example.com');
+    expect(session?.authSource).toBe('password');
+  });
+
+  it('refuses a session that was not created by a password sign-in', async () => {
+    const user = createUser('abir@example.com', 'correct horse battery staple');
+    const token = createSession(user.userId, 'oidc');
+    const res = await call(app(), 'POST', '/api/auth/desktop-session', { authorization: `Bearer ${token}` });
+    expect(res.status).toBe(401);
+  });
+
+  it('accepts the one-time setup code for the first account', async () => {
+    const code = generateSetupCode();
+    createUser('abir@example.com', 'correct horse battery staple');
+    const res = await call(app(), 'POST', '/api/auth/desktop-session', { 'sec-fetch-site': 'same-origin' }, { setupCode: code });
+    expect(res.status).toBe(200);
+    expect(validateSession(res.body.token)?.email).toBe('abir@example.com');
+  });
+
+  it('refuses the setup code when no account exists yet', async () => {
+    const code = generateSetupCode();
+    const res = await call(app(), 'POST', '/api/auth/desktop-session', {}, { setupCode: code });
+    expect(res.status).toBe(401);
+    expect(userCount()).toBe(0);
+  });
+
+  it('refuses a wrong setup code', async () => {
+    generateSetupCode();
+    createUser('abir@example.com', 'correct horse battery staple');
+    const res = await call(app(), 'POST', '/api/auth/desktop-session', {}, { setupCode: 'not-the-code' });
+    expect(res.status).toBe(401);
   });
 
   it('refuses web and Docker installs (no FREEAPI_DESKTOP)', async () => {
     delete process.env.FREEAPI_DESKTOP;
-    expect((await call(app(), 'GET', '/api/auth/status')).body.desktop).toBe(false);
+    expect((await call(app(), 'GET', '/api/auth/status')).body).not.toHaveProperty('desktop');
     expect((await call(app(), 'POST', '/api/auth/desktop-session')).status).toBe(403);
   });
 
   it('refuses a LAN caller when the app binds 0.0.0.0', async () => {
     expect((await call(app('192.168.1.20'), 'POST', '/api/auth/desktop-session')).status).toBe(403);
-    expect((await call(app('192.168.1.20'), 'GET', '/api/auth/status')).body.desktop).toBe(false);
+    expect((await call(app('192.168.1.20'), 'GET', '/api/auth/status')).body).not.toHaveProperty('desktop');
   });
 
   it('refuses a request relayed by a local reverse proxy from a remote client', async () => {

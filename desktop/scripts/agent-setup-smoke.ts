@@ -15,6 +15,8 @@ const home = process.env.AGENT_TEST_HOME!;
 const port = Number(process.env.AGENT_TEST_PORT);
 const origin = 'http://127.0.0.1:' + port;
 const key = process.env.AGENT_TEST_KEY!;
+const email = process.env.AGENT_TEST_EMAIL!;
+const password = process.env.AGENT_TEST_PASSWORD!;
 assert.ok(home && path.isAbsolute(home));
 app.setPath('userData', path.join(home, 'electron'));
 app.disableHardwareAcceleration();
@@ -22,7 +24,6 @@ async function smoke() {
   await app.whenReady();
   const window = new BrowserWindow({ show: false, width: 1200, height: 800, webPreferences: {
     preload: process.env.AGENT_TEST_PRELOAD!, sandbox: false, contextIsolation: true,
-    additionalArguments: ['--freeapi-token=' + process.env.AGENT_TEST_TOKEN],
   } });
   // Run the generated .command file and its credential handoff without leaving
   // Terminal windows on a developer's Mac. CI exercises Terminal.app itself.
@@ -41,6 +42,14 @@ async function smoke() {
   const click = (selector: string) => js('document.querySelector(' + JSON.stringify(selector) + ').click()');
   const textAt = (selector: string) => js('document.querySelector(' + JSON.stringify(selector) + ')?.textContent');
   await window.loadURL(origin + '/agents');
+// The dashboard shows the login form until the operator signs in: the
+// harness signs in with the account the parent script created via /setup.
+await wait(() => js(`!!document.querySelector('input[type="email"]')`), 'login form did not appear');
+await js(`document.querySelector('input[type="email"]').focus()`);
+await window.webContents.insertText(email);
+await js(`document.querySelector('input[type="password"]').focus()`);
+await window.webContents.insertText(password);
+await click('button[type="submit"]');
   await wait(() => textAt('[data-agent=claude] .connect'), 'desktop agent cards did not render');
   const cardCount = () => js('document.querySelectorAll("[data-agent]").length');
   assert.equal(await cardCount(), catalog.length);

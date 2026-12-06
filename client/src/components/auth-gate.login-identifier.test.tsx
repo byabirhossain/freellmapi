@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// The desktop app seeds a hidden account named `desktop@localhost`. The login
+// The desktop app used to seed a hidden account named `desktop@localhost`. The login
 // route accepts that identifier on purpose, but the form used to reject it
 // client-side ("Enter a valid email address") before any request was sent, so
 // a desktop user who opened the dashboard in a browser could reset the

@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 //
 // #1399: the desktop app's dashboard opened in a normal browser tab has no
-// preload bridge. When the server reports `desktop: true` (a desktop install,
-// a request from this computer) the gate fetches a session from
-// /api/auth/desktop-session and never shows the Sign In form. Without the flag
-// (web and Docker installs) the form stays.
+// preload bridge, and the gate never fetches a session on its own: there is
+// no hidden machine account and no session without a password. A browser tab
+// always shows the Sign In form, on a desktop install as well as on web and
+// Docker installs. The fetch stub counts calls to /api/auth/desktop-session
+// and the tests assert the gate never makes one.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -12,11 +13,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { I18nProvider } from '@/i18n'
 import { AuthGate } from './auth-gate'
 
-const MINTED = 'minted-desktop-session'
 
 let root: Root
 let container: HTMLDivElement
-let desktopFlag: boolean
 let sessionCalls: number
 
 function json(body: unknown, status = 200): Response {
@@ -50,17 +49,15 @@ beforeEach(() => {
   container = document.createElement('div')
   document.body.appendChild(container)
   root = createRoot(container)
-  desktopFlag = true
   sessionCalls = 0
-  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input)
     if (url.endsWith('/api/auth/desktop-session')) {
       sessionCalls++
-      return desktopFlag ? json({ token: MINTED }) : json({ error: { message: 'forbidden' } }, 403)
+      return json({ error: { message: 'forbidden' } }, 403)
     }
     if (url.endsWith('/api/auth/status')) {
-      const ok = new Headers(init?.headers).get('Authorization') === `Bearer ${MINTED}`
-      return json({ needsSetup: false, authenticated: ok, email: ok ? 'desktop@localhost' : null, desktop: desktopFlag })
+      return json({ needsSetup: false, authenticated: false, email: null })
     }
     return json({ error: { message: `unexpected ${url}` } }, 404)
   }))
@@ -73,17 +70,16 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('AuthGate in a browser tab on a desktop install (#1399)', () => {
-  it('signs in through the server and never shows the Sign In form', async () => {
+describe('AuthGate in a browser tab (#1399)', () => {
+  it('on a desktop install shows the Sign In form and never fetches a session', async () => {
     mount()
     await flush()
-    expect(sessionCalls).toBe(1)
-    expect(container.querySelector('[data-testid="app"]')).not.toBeNull()
-    expect(container.querySelector('input[type="password"]')).toBeNull()
+    expect(sessionCalls).toBe(0)
+    expect(container.querySelector('[data-testid="app"]')).toBeNull()
+    expect(container.querySelector('input[type="password"]')).not.toBeNull()
   })
 
-  it('keeps the Sign In form when the server does not report a desktop install', async () => {
-    desktopFlag = false
+  it('on a web or Docker install shows the Sign In form and never fetches a session', async () => {
     mount()
     await flush()
     expect(sessionCalls).toBe(0)
@@ -91,3 +87,4 @@ describe('AuthGate in a browser tab on a desktop install (#1399)', () => {
     expect(container.querySelector('input[type="password"]')).not.toBeNull()
   })
 })
+  
