@@ -108,7 +108,7 @@ describe('task-type-aware routing', () => {
     if (ORIGINAL_NODE_ENV === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = ORIGINAL_NODE_ENV;
   });
 
-    it('is off by default: provider weights break the balanced tie in Groq's favour', () => {
+    it('is off by default: provider weights break the balanced tie for Groq', () => {
     seedSmartVsFast();
     setRoutingStrategy('balanced');
     refreshStatsCache(getDb(), true);

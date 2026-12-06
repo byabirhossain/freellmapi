@@ -78,7 +78,7 @@ describe('no-key providers: off by default for new installs (#1870)', () => {
     expect(platforms()).toEqual(['aihorde', 'aisense', 'halx', 'keenable', 'kilo', 'ovh', 'parallel']);
   });
 
-  it('runs once: a provider the user removed is not added back by a later sync', () => 
+  it('runs once: a provider the user removed is not added back by a later sync', () => { 
     setSetting('keyless_defaults', 'pending');
   applyKeylessDefaults(FREE_CATALOG);
     getDb().prepare("DELETE FROM api_keys WHERE platform = 'kilo'").run();
