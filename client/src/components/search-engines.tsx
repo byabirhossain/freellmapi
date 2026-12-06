@@ -53,7 +53,7 @@ function SearchEngineCard({
         )}
         {freeFrom && (
           <span className="text-[10px] rounded-full px-1.5 py-0.5 bg-amber-600/15 text-amber-700 dark:bg-amber-400/15 dark:text-amber-400">
-            {t('search.premiumBadge', {
+            {t('search.freeFromBadge', {
               date: freeFrom.toLocaleDateString(locale, { day: 'numeric', month: 'short' }),
             })}
           </span>

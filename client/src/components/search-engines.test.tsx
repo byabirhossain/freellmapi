@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // #1174: Models → Search lists the catalog's search engines in failover order,
-// marks the first enabled one as default, badges Premium-first rows with the
+// marks the first enabled one as default, badges not-yet-free rows with the
 // day they reach Free, and promotes an engine with PATCH priority 0.
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import { act } from 'react'
@@ -68,10 +68,10 @@ it('lists engines in priority order and marks the first enabled one as default',
   expect(container.textContent).toContain('3 req today')
 })
 
-it('badges a Premium-first engine with the day it reaches Free', async () => {
+it('badges an engine that is not yet free with the day it becomes free', async () => {
   const since = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString()
   await mount([engine({ id: 3, platform: 'firecrawl', engineId: 'firecrawl-search', displayName: 'Firecrawl', premiumSince: since })])
-  expect(container.textContent).toMatch(/Premium · free from/)
+  expect(container.textContent).toMatch(/Free from/)
 })
 
 it('promotes an engine to default with priority 0', async () => {
@@ -118,7 +118,7 @@ it('explains configured keys missing from the catalog without enrolling engines'
   expect(container.textContent).toContain('30 days')
   expect(container.textContent).toContain('test-catalog')
   expect(container.textContent).toContain('signature verification failed')
-  expect(container.querySelector('a[href="/premium"]')).not.toBeNull()
+  expect(container.querySelector('a[href="/premium"]')).toBeNull()
   expect(container.querySelector('a[href="/keys"]')).not.toBeNull()
   expect(vi.mocked(apiFetch).mock.calls.every(([, init]) => !init?.method || init.method === 'GET')).toBe(true)
 })

@@ -78,7 +78,7 @@ export function searchReadinessHint(data: SearchReadiness | undefined, failed: b
   if (failed) return t('search.readinessError')
   if (loading || !data) return t('common.loading')
   if (data.missing_from_catalog.length) return t('search.catalogMissing', { providers: data.missing_from_catalog.map(searchProviderName).join(', ') })
-  if (data.catalog.lastError) return t('premium.lastSyncProblem', { error: data.catalog.lastError })
+  if (data.catalog.lastError) return t('search.lastSyncProblem', { error: data.catalog.lastError })
   if (!data.engines.length) return t('search.empty')
   if (data.engines.every(e => e.state === 'disabled')) return t('search.enginesDisabled')
   if (data.status === 'cooling_down') return t('search.keysCoolingDown')
@@ -111,11 +111,11 @@ export interface SearchResult {
   engine: string
 }
 
-// New catalog rows reach Free installs this long after they reach Premium.
+// New catalog rows become free this long after they first appear.
 const FREE_TIER_LAG_MS = 30 * 24 * 60 * 60 * 1000
 
 /**
- * When a Premium-first engine reaches the free catalog, or null when it is
+ * When a new engine reaches the free catalog, or null when it is
  * already free (no stamp, an unreadable stamp, or the lag has passed).
  */
 export function freeFromDate(premiumSince: string | null, now: number = Date.now()): Date | null {
