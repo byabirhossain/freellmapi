@@ -1315,6 +1315,7 @@
     "tab": "Search",
     "pageDesc": "Web search engines your apps and agents can call. Engines are tried in priority order; when one runs out of free credits the next one takes over.",
     "endpointHint": "Search via",
+    "agentsHint": "— also answers web searches and returns sources.",
 
     "empty": "No search engines yet. They sync from the catalog.",
     "creditsPerSearchOne": "1 credit / search",
@@ -1327,6 +1328,7 @@
     "featureAnswer": "sourced answers",
     "featureFullContent": "also reads pages",
     "badge": "Search",
+    "freeFromBadge": "Free from {date}",
     "keysSection": "Search",
     "keysSectionHint": "Web search keys. Used by /v1/search and by Claude Code / Codex web search, never for chat.",
     "keysModelsSection": "Models",
@@ -1335,6 +1337,12 @@
     "playgroundHeading": "Web search",
     "playgroundHelp": "Looks things up with your search keys before answering, and lists sources.",
     "readinessError": "ရှာဖွေမှုအခြေအနေ မရနိုင်ပါ။ ဆာဗာကိုစစ်ဆေးပြီး ပြန်ကြိုးစားပါ။",
+    "catalogMissing": "{providers}: not in this catalog. Check for updates. New engines are added to the catalog 30 days after they appear.",
+    "lastSyncProblem": "Last catalog sync failed: {error}",
+    "liveFeed": "Live feed",
+    "monthlySnapshot": "Monthly snapshot",
+    "bundled": "Bundled",
+    "lastChecked": "Last checked {when}",
 
     "keysNotReady": "ကီးများစာမျက်နှာတွင် ရှာဖွေမှုကီးကို ထည့်၊ ဖွင့် သို့မဟုတ် စစ်ဆေးပါ။",
     "enginesDisabled": "မော်ဒယ်များ → ရှာဖွေမှုတွင် အင်ဂျင်တစ်ခု ဖွင့်ပါ။",

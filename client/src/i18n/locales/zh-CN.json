@@ -1315,6 +1315,7 @@
     "tab": "搜索",
     "pageDesc": "你的应用和智能体可以调用的网页搜索引擎。多个引擎按优先级依次尝试;某个引擎的免费额度用完后自动切换到下一个。",
     "endpointHint": "搜索经由",
+    "agentsHint": "— also answers web searches and returns sources.",
 
     "empty": "还没有搜索引擎。它们会从目录同步。",
     "creditsPerSearchOne": "每次搜索 1 个额度",
@@ -1327,6 +1328,7 @@
     "featureAnswer": "带来源的回答",
     "featureFullContent": "还会读取网页全文",
     "badge": "搜索",
+    "freeFromBadge": "Free from {date}",
     "keysSection": "搜索",
     "keysSectionHint": "网页搜索密钥。供 /v1/search 以及 Claude Code / Codex 的网页搜索使用,绝不用于对话。",
     "keysModelsSection": "模型",
@@ -1335,6 +1337,12 @@
     "playgroundHeading": "网页搜索",
     "playgroundHelp": "回答前先用你的搜索密钥查证,并列出来源。",
     "readinessError": "搜索状态不可用。请检查服务器后重试。",
+    "catalogMissing": "{providers}: not in this catalog. Check for updates. New engines are added to the catalog 30 days after they appear.",
+    "lastSyncProblem": "Last catalog sync failed: {error}",
+    "liveFeed": "Live feed",
+    "monthlySnapshot": "Monthly snapshot",
+    "bundled": "Bundled",
+    "lastChecked": "Last checked {when}",
 
     "keysNotReady": "请在密钥页面添加、启用或检查搜索密钥。",
     "enginesDisabled": "请在模型 → 搜索中启用引擎。",
