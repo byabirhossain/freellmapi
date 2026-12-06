@@ -9,6 +9,26 @@ export function getActiveProfileId(db: Db): number | null {
   return profile ? profileId : null;
 }
 
+/**
+ * The stable name of the default profile (chain): Abir's default chain
+ * (Groq → Google → OpenRouter :free, keyless last). Profiles are stored by
+ * numeric id, so this name is the stable handle for the default chain —
+ * use `getDefaultProfileId` to resolve it to the row id.
+ */
+export const DEFAULT_PROFILE_ID = 'abir-default';
+
+/**
+ * Resolve the default profile's numeric id: the profile named
+ * `abir-default` first, else the seeded 'Default' profile. Returns null
+ * when neither exists.
+ */
+export function getDefaultProfileId(db: Db): number | null {
+  const named = db.prepare('SELECT id FROM profiles WHERE name = ?').get(DEFAULT_PROFILE_ID) as { id: number } | undefined;
+  if (named) return named.id;
+  const seeded = db.prepare("SELECT id FROM profiles WHERE name = 'Default'").get() as { id: number } | undefined;
+  return seeded ? seeded.id : null;
+}
+
 // Only chains that still opt in to the backfill (#895). A chain created with
 // `empty: true` — or one the operator later switched the flag off on — holds
 // exactly what was put in it, and a catalog sync must not quietly refill it.

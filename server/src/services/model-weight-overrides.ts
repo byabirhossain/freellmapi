@@ -31,6 +31,14 @@ const CATALOG_LAST_SYNC_SETTING = 'catalog_last_sync_ms';
 // The override is orthogonal to the strategy's weight vector: it multiplies the
 // final score rather than replacing any weight, so it composes with every
 // strategy (except 'priority', which has no score — the bandit branch only).
+//
+// Built-in default provider weights sit underneath the env override: the
+// default chain is Groq first, then Google, then OpenRouter's free (:free)
+// models, with the keyless providers (Kilo, OVH, AI Horde, HAL-X, AI SENSE)
+// demoted to last resort. A model with an explicit env override keeps that
+// override — the operator's per-model choice wins — and the provider default
+// only applies where no env override exists. See `DEFAULT_PROVIDER_WEIGHTS`
+// and `getDefaultProviderWeight` below.
 
 export type ModelWeightOverrides = ReadonlyMap<string, number>;
 
@@ -71,15 +79,53 @@ export function resetModelWeightOverrides(): void {
   cache = null;
 }
 
-/** Apply a model's override to a bandit score. `overrides` is injectable for
- *  tests; it defaults to the process-wide parsed map. */
+/**
+ * Built-in default provider weights — the default chain is Groq first, then
+ * Google, then OpenRouter's free (:free) models, with the keyless providers
+ * demoted to last resort. These apply only where a model has no explicit
+ * `MODEL_ROUTING_OVERRIDES` entry (the operator's per-model choice wins).
+ * Same scale as the env multipliers: 1.0 = unchanged, >1.0 = promoted,
+ * <1.0 = demoted.
+ */
+export const DEFAULT_PROVIDER_WEIGHTS = {
+  groq: 1.5,
+  google: 1.3,
+  openrouterFree: 1.15,
+  keyless: 0.5,
+} as const;
+
+/** Providers that work without an API key; demoted to last resort. */
+export const KEYLESS_PROVIDER_IDS: ReadonlySet<string> = new Set([
+  'kilo',
+  'ovh',
+  'aihorde',
+  'halx',
+  'aisense',
+]);
+
+/**
+ * The built-in default weight for a model on `platform` (or 1.0 when the
+ * platform has no default). OpenRouter's weight applies only to its free
+ * (`:free`) models; a paid OpenRouter model is unweighted.
+ */
+export function getDefaultProviderWeight(platform: string | undefined, modelId: string): number {
+  if (platform === 'groq') return DEFAULT_PROVIDER_WEIGHTS.groq;
+  if (platform === 'google') return DEFAULT_PROVIDER_WEIGHTS.google;
+  if (platform === 'openrouter' && modelId.endsWith(':free')) return DEFAULT_PROVIDER_WEIGHTS.openrouterFree;
+  if (platform !== undefined && KEYLESS_PROVIDER_IDS.has(platform)) return DEFAULT_PROVIDER_WEIGHTS.keyless;
+  return 1;
+}
+
+/** Apply a model's override to a bandit score. `overrides` is injectable for tests; it defaults to the process-wide parsed map. When the model has no env override, the built-in default provider weight applies instead (`platform` is the chain entry's platform; omit it and no provider weight is applied). */
 export function applyModelWeightOverride(
   score: number,
   modelId: string,
-  overrides: ModelWeightOverrides = getModelWeightOverrides(),
+  overrides: ModelWeightOverrides = getModelWeightOverrides(), 
+  platform?: string,
 ): number {
   const override = overrides.get(modelId);
-  return override === undefined ? score : score * override;
+  if (override !== undefined) return score * override;
+  return score * getDefaultProviderWeight(platform, modelId);
 }
 
 /** What `warnOnRoutingOverrideDrift` found. Returned for tests; the caller at

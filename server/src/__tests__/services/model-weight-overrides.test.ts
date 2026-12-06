@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import {
   parseModelWeightOverrides,
   applyModelWeightOverride,
+  getDefaultProviderWeight,
   getModelWeightOverrides,
   resetModelWeightOverrides,
   warnOnRoutingOverrideDrift,
@@ -63,6 +64,42 @@ describe('model weight overrides', () => {
     const overrides = new Map([['slow', 0]]);
     expect(applyModelWeightOverride(0.7, 'slow', overrides)).toBe(0);
     expect(applyModelWeightOverride(0.7, 'fine', overrides)).toBe(0.7);
+  });
+
+  it('boosts Groq, then Google, then OpenRouter free models by default', () => {
+    const none = new Map<string, number>();
+    expect(applyModelWeightOverride(0.8, 'llama-3.3-70b-versatile', none, 'groq')).toBeCloseTo(1.2);
+    expect(applyModelWeightOverride(0.8, 'gemini-2.0-flash', none, 'google')).toBeCloseTo(1.04);
+    expect(applyModelWeightOverride(0.8, 'meta-llama/llama-3.1-8b-instruct:free', none, 'openrouter')).toBeCloseTo(0.92);
+  });
+
+  it('leaves a paid OpenRouter model and unknown platforms unweighted', () => {
+    const none = new Map<string, number>();
+    expect(applyModelWeightOverride(0.8, 'openai/gpt-4o', none, 'openrouter')).toBe(0.8);
+    expect(applyModelWeightOverride(0.8, 'some-model', none, 'unknown-platform')).toBe(0.8);
+    expect(applyModelWeightOverride(0.8, 'some-model', none)).toBe(0.8);
+  });
+
+  it('demotes the keyless providers to last resort', () => {
+    const none = new Map<string, number>();
+    for (const platform of ['kilo', 'ovh', 'aihorde', 'halx', 'aisense']) {
+      expect(applyModelWeightOverride(0.8, 'some-model', none, platform)).toBeCloseTo(0.4);
+    }
+  });
+
+  it('an explicit env override wins over the provider default', () => {
+    const overrides = new Map([['llama-3.3-70b-versatile', 0.2]]);
+    expect(applyModelWeightOverride(0.8, 'llama-3.3-70b-versatile', overrides, 'groq')).toBeCloseTo(0.16);
+  });
+
+  it('getDefaultProviderWeight returns the built-in weights', () => {
+    expect(getDefaultProviderWeight('groq', 'any-model')).toBe(1.5);
+    expect(getDefaultProviderWeight('google', 'any-model')).toBe(1.3);
+    expect(getDefaultProviderWeight('openrouter', 'model:free')).toBe(1.15);
+    expect(getDefaultProviderWeight('openrouter', 'model')).toBe(1);
+    expect(getDefaultProviderWeight('kilo', 'any-model')).toBe(0.5);
+    expect(getDefaultProviderWeight('unknown', 'any-model')).toBe(1);
+    expect(getDefaultProviderWeight(undefined, 'any-model')).toBe(1);
   });
 
   it('reads the process env lazily and caches it', () => {

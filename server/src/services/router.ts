@@ -1281,10 +1281,14 @@ function scoreChainEntry(
 
   // Per-model env overrides (#738) scale the final score so a slow or
   // poor-quality model is demoted without being disabled outright — a manual
-  // 'priority' chain can still select it.
+  // 'priority' chain can still select it. Where a model has no env override,
+  // the built-in default provider weight applies instead (Groq, then Google,
+  // then OpenRouter :free; keyless providers last).
   const score = applyModelWeightOverride(
     combineScore({ reliability, speed, intelligence, headroom, rateLimit: rl }, weights),
-    entry.model_id,
+        entry.model_id,
+        undefined,
+        entry.platform,
   );
   return { axes: { reliability, speed, intelligence }, headroom, rateLimit: rl, score };
 }

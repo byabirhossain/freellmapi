@@ -1,6 +1,6 @@
-// #1870: no-key providers are on by default for new installs, limited to what
-// the install's catalog tier lists (free installs only see rows once they are
-// 30 days old; Premium sees the live catalog), and never re-added once removed.
+// No-key providers are off by default for new installs: a new install records
+// 'skip', so the auto-enable below runs only for databases created before that
+// change ('pending'), limited to the install's catalog tier, and never re-added once removed.
 import { describe, it, expect, beforeEach } from 'vitest';
 import { initDb, getDb, getSetting, setSetting } from '../../db/index.js';
 import {
@@ -38,13 +38,13 @@ function applyCatalogJson(catalog: unknown) {
   setSetting('catalog_applied_json', JSON.stringify(catalog));
 }
 
-describe('no-key providers by default (#1870)', () => {
+describe('no-key providers: off by default for new installs (#1870)', () => {
   beforeEach(() => {
     initDb(':memory:');
   });
 
   it('marks a database created from scratch as a new install', () => {
-    expect(getSetting('keyless_defaults')).toBe('pending');
+    expect(getSetting('keyless_defaults')).toBe('skip');
   });
 
   it('makes classifier.dev eligible for keyless setup only when its decision row is enabled in this tier', () => {
@@ -65,19 +65,22 @@ describe('no-key providers by default (#1870)', () => {
     expect(keylessPlatformsInCatalog({ models: [{ platform: 'kilo', enabled: false }] })).toEqual([]);
   });
 
-  it('a free new install gets only what the free catalog lists', () => {
+  it('a pending install gets only what the free catalog lists', () => {
+    setSetting('keyless_defaults', 'pending');
     expect(applyKeylessDefaults(FREE_CATALOG)).toEqual(['aihorde', 'kilo', 'ovh', 'parallel']);
     expect(platforms()).toEqual(['aihorde', 'kilo', 'ovh', 'parallel']);
     expect(getSetting('keyless_defaults')).toBe('done');
   });
 
-  it('a Premium new install gets every no-key provider its catalog lists', () => {
+  it('a pending install gets every no-key provider its catalog lists', () => {
+    setSetting('keyless_defaults', 'pending');
     applyKeylessDefaults(PREMIUM_CATALOG);
     expect(platforms()).toEqual(['aihorde', 'aisense', 'halx', 'keenable', 'kilo', 'ovh', 'parallel']);
   });
 
-  it('runs once: a provider the user removed is not added back by a later sync', () => {
-    applyKeylessDefaults(FREE_CATALOG);
+  it('runs once: a provider the user removed is not added back by a later sync', () => 
+    setSetting('keyless_defaults', 'pending');
+  applyKeylessDefaults(FREE_CATALOG);
     getDb().prepare("DELETE FROM api_keys WHERE platform = 'kilo'").run();
     expect(applyKeylessDefaults(PREMIUM_CATALOG)).toEqual([]);
     expect(platforms()).not.toContain('kilo');
@@ -91,6 +94,7 @@ describe('no-key providers by default (#1870)', () => {
 
   it('does not touch a platform that already has a key', () => {
     getDb().prepare("INSERT INTO api_keys (platform, label, encrypted_key, iv, auth_tag, status, enabled) VALUES ('kilo', 'mine', 'x', 'y', 'z', 'healthy', 0)").run();
+    setSetting('keyless_defaults', 'pending');
     applyKeylessDefaults(FREE_CATALOG);
     const kilo = getDb().prepare("SELECT label, enabled FROM api_keys WHERE platform = 'kilo'").all();
     expect(kilo).toEqual([{ label: 'mine', enabled: 0 }]);

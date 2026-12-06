@@ -1,17 +1,17 @@
-// No-key providers on by default (#1870).
+// No-key providers stay off until the operator enables them.
 //
-// Providers that work without an account (Kilo, OVH, AI Horde, ...) used to
-// stay off until someone found them on the Keys page and pressed Enable, so a
-// fresh install opened on "No models configured". Now:
+// Providers that work without an account (Kilo, OVH, AI Horde, ...) stay
+// off until someone finds them on the Keys page and presses Enable, so a
+// fresh install opens on "No models configured" until then.
 //
-//  - A NEW install enables them itself, once, right after its first catalog
-//    sync. Only providers that install's catalog lists are enabled, and the
-//    catalog server decides that per tier: Premium gets the live catalog, free
-//    installs get rows only once they are 30 days old. So a free install never
-//    gets a provider early, and a Premium one gets it straight away.
-//  - An EXISTING install changes nothing on its own. The Keys page shows how
-//    many no-key providers its catalog offers that it has not added, with an
-//    "Enable all" action and a dismiss.
+// A new install records 'skip' for the keyless_defaults setting (see
+// db/index.ts), so the automatic step below never runs for it; the
+// operator enables them from the Keys page ("Enable all"). The
+// automatic step is kept only for databases created before this change,
+// where the setting is still 'pending'.
+// An EXISTING install otherwise changes nothing on its own. The Keys page
+// shows how many no-key providers its catalog offers that it has not
+// added, with an "Enable all" action and a dismiss.
 //
 // Either way a provider the user removed or switched off stays that way: the
 // automatic step runs once, and "available" skips any platform that already
@@ -21,7 +21,7 @@ import { getDb, getSetting, setSetting } from '../db/index.js';
 import { encrypt } from '../lib/crypto.js';
 import { getAllProviders } from '../providers/index.js';
 
-// Set once by initDb: 'pending' on a brand-new database, 'skip' otherwise.
+// Set once by initDb: 'skip' for a new install; 'pending' only on databases created before this change.
 const SETTING_STATE = 'keyless_defaults';
 const SETTING_DISMISSED = 'keyless_notice_dismissed';
 const SETTING_APPLIED_JSON = 'catalog_applied_json';
