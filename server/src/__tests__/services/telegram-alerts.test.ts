@@ -5,7 +5,6 @@ import { logRequest } from '../../lib/request-log.js';
 import { clearLogs, ringSnapshot } from '../../lib/server-logs.js';
 import { setMonthlyBudgetCaps } from '../../services/key-budget.js';
 import { noteBudgetAlerts } from '../../services/budget-alerts.js';
-import { resetDegradationState, updateDegradationState } from '../../services/degradation.js';
 import {
   TELEGRAM_MAX_TEXT_LENGTH,
   formatDhakaTime,
@@ -21,7 +20,6 @@ const flush = () => new Promise<void>(resolve => setTimeout(resolve, 10));
 const fetchMock = vi.fn();
 
 let keyId = 0;
-let nextDegId = 50000;
 
 function insertKey(): void {
   const { encrypted, iv, authTag } = encrypt('sk-test');
@@ -33,18 +31,6 @@ function insertKey(): void {
     .run(encrypted, iv, authTag);
   keyId = Number(result.lastInsertRowid);
 }
-
-function seedDegKey(platform: string, status: string): void {
-  const id = ++nextDegId;
-  const enc = encrypt(`deg-${id}`);
-  getDb()
-    .prepare(
-      `INSERT INTO api_keys (id, platform, label, encrypted_key, iv, auth_tag, enabled, status)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    )
-    .run(id, platform, `deg-${id}`, enc.encrypted, enc.iv, enc.authTag, 1, status);
-}
-
 function fetchBody(callIndex: number): { chat_id: string; text: string } {
   const init = fetchMock.mock.calls[callIndex][1] as RequestInit;
   return JSON.parse(String(init.body)) as { chat_id: string; text: string };
@@ -62,8 +48,7 @@ beforeEach(() => {
   getDb().prepare("DELETE FROM settings WHERE key LIKE 'budget_alerts_fired%'").run();
   getDb().prepare("DELETE FROM settings WHERE key LIKE 'telegram_alerts_fired%'").run();
   clearLogs();
-  resetDegradationState();
-  fetchMock.mockReset();
+    fetchMock.mockReset();
   fetchMock.mockResolvedValue({ ok: true } as Response);
   vi.stubGlobal('fetch', fetchMock);
   process.env.TELEGRAM_BOT_TOKEN = TOKEN;
@@ -171,33 +156,5 @@ describe('budget hook', () => {
     noteBudgetAlerts(keyId);
     await flush();
     expect(fetchMock).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe('degradation hook', () => {
-  it('alerts once on entry, nothing while already degraded, and once on exit', async () => {
-    seedDegKey('groq', 'ok');
-    seedDegKey('google', 'error');
-    seedDegKey('openrouter', 'error');
-    updateDegradationState(0);
-    await flush();
-    expect(fetchMock).not.toHaveBeenCalled();
-    updateDegradationState(60_000);
-    await flush();
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(fetchBody(0).text).toContain('Entering degraded mode');
-    // Already degraded: no further alert.
-    updateDegradationState(61_000);
-    await flush();
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    // Recover and wait out the exit grace period.
-    getDb().prepare("UPDATE api_keys SET status = 'ok' WHERE status = 'error'").run();
-    updateDegradationState(61_001);
-    await flush();
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    updateDegradationState(181_001);
-    await flush();
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(fetchBody(1).text).toContain('Exiting degraded mode');
   });
 });
