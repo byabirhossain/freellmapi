@@ -143,8 +143,7 @@ describe('sendTelegramAlert', () => {
     await expect(sendTelegramAlert('hello', 'telegram_alerts_fired:test:4:2026-01')).resolves.toBe(false);
     fetchMock.mockResolvedValueOnce({ ok: false, status: 500 } as Response);
     await expect(sendTelegramAlert('hello', 'telegram_alerts_fired:test:5:2026-01')).resolves.toBe(false);
-    const logged = ringSnapshot().map(entry => entry.message).join('
-');
+    const logged = ringSnapshot().map(entry => entry.message).join(' ');
     expect(logged).not.toContain(TOKEN);
   });
 
