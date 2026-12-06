@@ -68,8 +68,8 @@ describe('model weight overrides', () => {
 
   it('boosts Groq, then Google, then OpenRouter free models by default', () => {
     const none = new Map<string, number>();
-    expect(applyModelWeightOverride(0.8, 'llama-3.3-70b-versatile', none, 'groq')).toBeCloseTo(1.2);
-    expect(applyModelWeightOverride(0.8, 'gemini-2.0-flash', none, 'google')).toBeCloseTo(1.04);
+    expect(applyModelWeightOverride(0.8, 'llama-3.3-70b-versatile', none, 'groq')).toBe(1);
+    expect(applyModelWeightOverride(0.8, 'gemini-2.0-flash', none, 'google')).toBe(1);
     expect(applyModelWeightOverride(0.8, 'meta-llama/llama-3.1-8b-instruct:free', none, 'openrouter')).toBeCloseTo(0.92);
   });
 

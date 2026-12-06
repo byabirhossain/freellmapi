@@ -116,7 +116,7 @@ export function getDefaultProviderWeight(platform: string | undefined, modelId: 
   return 1;
 }
 
-/** Apply a model's override to a bandit score. `overrides` is injectable for tests; it defaults to the process-wide parsed map. When the model has no env override, the built-in default provider weight applies instead (`platform` is the chain entry's platform; omit it and no provider weight is applied). */
+/** Apply a model's override to a bandit score. `overrides` is injectable for tests; it defaults to the process-wide parsed map. When the model has no env override, the built-in default provider weight applies instead (`platform` is the chain entry's platform; omit it and no provider weight is applied). The result is capped at 1, so a routing score never exceeds 1. */
 export function applyModelWeightOverride(
   score: number,
   modelId: string,
@@ -124,8 +124,8 @@ export function applyModelWeightOverride(
   platform?: string,
 ): number {
   const override = overrides.get(modelId);
-  if (override !== undefined) return score * override;
-  return score * getDefaultProviderWeight(platform, modelId);
+  if (override !== undefined) return Math.min(1, score * override);
+  return Math.min(1, score * getDefaultProviderWeight(platform, modelId));
 }
 
 /** What `warnOnRoutingOverrideDrift` found. Returned for tests; the caller at
