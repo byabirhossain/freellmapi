@@ -108,13 +108,15 @@ describe('task-type-aware routing', () => {
     if (ORIGINAL_NODE_ENV === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = ORIGINAL_NODE_ENV;
   });
 
-  it('is off by default: no task argument splits the two axes evenly', () => {
+    it('is off by default: provider weights break the balanced tie in Groq's favour', () => {
     seedSmartVsFast();
     setRoutingStrategy('balanced');
     refreshStatsCache(getDb(), true);
     const counts = pickCounts(TASK_RUNS);
-    // Balanced weights (0.25/0.25) make A and B comparable; neither axis dominates.
-    expect(counts['smart'] ?? 0).toBeGreaterThan(0);
+    // Balanced weights (0.25/0.25) make A and B comparable on the axes, so
+    // the provider weight is the tie-breaker: Groq (1.5) beats Google (1.3)
+    // and the fast model wins the tie outright.
+    expect(counts['fast'] ?? 0).toBeGreaterThan(counts['smart'] ?? 0);
     expect(counts['fast'] ?? 0).toBeGreaterThan(0);
   });
 

@@ -1228,6 +1228,7 @@ function scoreChainEntry(
   sampled: boolean,
   keyCounts: Map<string, number>,
   headroomCfg: HeadroomThresholds,
+  skipProviderWeight = false,
 ): ScoredEntry {
   const stats = statsCache?.get(modelStatsKey(entry.platform, entry.model_id, entry.endpoint_scope));
   const successes = stats?.successes ?? 0;
@@ -1284,12 +1285,15 @@ function scoreChainEntry(
   // 'priority' chain can still select it. Where a model has no env override,
   // the built-in default provider weight applies instead (Groq, then Google,
   // then OpenRouter :free; keyless providers last).
-  const score = applyModelWeightOverride(
-    combineScore({ reliability, speed, intelligence, headroom, rateLimit: rl }, weights),
-        entry.model_id,
-        undefined,
-        entry.platform,
-  );
+    const rawScore = combineScore({ reliability, speed, intelligence, headroom, rateLimit: rl }, weights);
+  // Steering callers (auto:<axis> aliases, the fusion panel) pass
+  // skipProviderWeight: the provider weight — and the 1.0 cap it carries —
+  // would let a provider tie-break override the axis the caller asked for,
+  // so auto:fast would serve the smart model that wins a cap tie on
+  // priority (#1628). Every other path keeps the weighted, capped score.
+  const score = skipProviderWeight
+    ? rawScore
+    : applyModelWeightOverride(rawScore, entry.model_id, undefined, entry.platform);
   return { axes: { reliability, speed, intelligence }, headroom, rateLimit: rl, score };
 }
 
@@ -1337,7 +1341,7 @@ export function applyReliabilityFloor(chain: ChainRow[]): ChainRow[] {
  * faithful reflection of the user's picked strategy, not a re-sampled draw each
  * request. Priority mode is deterministic either way.
  */
-function orderChain(chain: ChainRow[], strategy: RoutingStrategy, sampled = true, task?: 'code' | 'chat'): ChainRow[] {
+function orderChain(chain: ChainRow[], strategy: RoutingStrategy, sampled = true, task?: 'code' | 'chat', skipProviderWeight = false): ChainRow[] {
   // Tier first, always: it is the one ordering input that score must not be able
   // to override (see ChainRow.match_tier). Zero for every chain built anywhere
   // else, so this is a no-op outside slug-fallback resolution.
@@ -1400,7 +1404,7 @@ function orderChain(chain: ChainRow[], strategy: RoutingStrategy, sampled = true
   const headroomCfg = getHeadroomThresholds();
 
   return chain
-    .map(e => ({ e, s: scoreChainEntry(e, weights, intelMin, intelMax, sampled, keyCounts, headroomCfg).score }))
+        .map(e => ({ e, s: scoreChainEntry(e, weights, intelMin, intelMax, sampled, keyCounts, headroomCfg, skipProviderWeight).score }))
     // Higher score first WITHIN a tier; manual priority breaks ties so the chain
     // still matters.
     .sort((a, b) => tier(a.e) - tier(b.e) || b.s - a.s || a.e.priority - b.e.priority)
@@ -1544,7 +1548,11 @@ function getChainByGlobalSort(db: Db, globalAxis: string): ChainRow[] {
 
   const strat = GLOBAL_AXIS_STRATEGY[globalAxis] ?? 'balanced';
   
-  return orderChain(allEnabled, strat);
+    // auto:<axis> aliases (#1628): score on the raw axis score, so the
+  // provider weight — and the 1.0 cap it carries — cannot flip the axis
+  // the caller asked for. auto:fast must serve the fast model, not the
+  // smart one that wins a cap tie on priority.
+  return orderChain(allEnabled, strat, true, undefined, true);
 }
 
 /**
@@ -2334,7 +2342,11 @@ export function getOrderedFusionChain(estimatedTokens: number, exactOutputReserv
 
   // Deterministic (expected-score) ordering so the panel faithfully follows the
   // user's picked routing strategy instead of re-sampling a fresh draw each call.
-  const ordered = orderChain(servable, strategy, false);
+    // The fusion panel is diversity-first (see diversifyChain): a provider
+  // weight would stack the panel - and its refills - with one provider,
+  // so a single provider outage takes the whole panel out. Score it on
+  // the raw strategy score, like auto:<axis> steering (#1628).
+  const ordered = orderChain(servable, strategy, false, undefined, true);
   return ordered.map(e => ({
     modelDbId: e.model_db_id,
     platform: e.platform,
@@ -2462,7 +2474,10 @@ export function routeRequest(estimatedTokens = 1000, skipKeys?: Set<string>, pre
 
   const chain = rawChain.filter(e => e.enabled);
 
-  const sortedChain = orderChain(chain, strategy, true, task);
+    // strategyOverride present means an auto:<axis> alias steered this
+  // request (#1628): score the chain on the raw axis score, without the
+  // provider weight or its 1.0 cap.
+  const sortedChain = orderChain(chain, strategy, true, task, strategyOverride != null);
 
   // Exploration toggle (#685/#707 follow-up): when enabled, give a model with
   // no reliability/speed samples a guaranteed chance to be tried, so it stops
